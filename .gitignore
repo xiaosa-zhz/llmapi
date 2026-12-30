@@ -1,0 +1,5 @@
+.clice/
+.vscode/
+.xmake/
+build/
+clice.toml

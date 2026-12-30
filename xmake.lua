@@ -1,0 +1,11 @@
+add_rules("mode.debug", "mode.release", "mode.releasedbg")
+add_requires("libcurl >=7.84.0", "simdjson")
+set_languages("c++23")
+set_encodings("utf-8")
+
+target("llmapi")
+    set_kind("$(kind)")
+    add_files("src/**.cc", "net/*.cc")
+    add_includedirs("include", {public = true})
+    add_includedirs("net", {public = false})
+    add_packages("libcurl", "simdjson")
