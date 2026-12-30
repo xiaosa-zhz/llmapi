@@ -84,13 +84,13 @@ std::string_view completions::send_new_prompt(prompt prompt) {
         .value();
 
     openai::prompt response;
-    std::string_view role = msg["role"].get_string().value();
+    response.role = from_string(msg["role"].get_string().value());
     response.content = msg["content"].get_string().value();
     auto reasoning_field = msg["reasoning_content"].get_string();
     if (reasoning_field.error() == simdjson::error_code::SUCCESS) {
         response.reasoning_content = reasoning_field.value_unsafe();
     }
-    response.role = from_string(role);
+    history.reserve(history.size() + 2);
     history.push_back(std::move(prompt));
     history.push_back(std::move(response));
     return history.back().content;

@@ -50,10 +50,12 @@ void set_curl_method(::CURL* ctx, http_method method) {
 
 std::size_t write_callback(char* ptr, std::size_t, std::size_t nmemb, void*) noexcept {
     std::span<char> buffer = curl_write_buffer;
-    curl_write_size = std::min(buffer.size(), nmemb);
-    std::memcpy(buffer.data(), ptr, curl_write_size);
+    const auto remain = buffer.size() - curl_write_size;
+    auto to_copy = std::min(remain, nmemb);
+    std::memcpy(buffer.data() + curl_write_size, ptr, to_copy);
+    curl_write_size += to_copy;
     buffer = buffer.subspan(0, curl_write_size);
-    return curl_write_size;
+    return to_copy;
 }
 
 auto add_headers(::CURL* ctx, std::span<http_header> headers)
@@ -147,10 +149,9 @@ http_result http_request::perform() {
     LLMAPI_CURL_TRY(::curl_easy_perform(ctx));
     long code;
     LLMAPI_CURL_TRY(curl_easy_getinfo(ctx, CURLINFO_RESPONSE_CODE, &code));
-    return {
-        static_cast<http_status>(code),
-        std::string_view(curl_write_buffer.data(), curl_write_size)
-    };
+    std::string_view data(curl_write_buffer.data(), curl_write_size);
+    curl_write_size = 0;
+    return { static_cast<http_status>(code), data };
 }
 
 std::size_t curl_thread_local_buffer_size() noexcept { return CURL_MAX_WRITE_SIZE; }
