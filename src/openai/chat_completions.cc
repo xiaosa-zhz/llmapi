@@ -22,6 +22,7 @@ std::string_view to_string(role r) noexcept {
 }
 
 void completions::send_prompts(std::vector<prompt> prompts, std::span<char> response) {
+    if (prompts.empty()) return;
     net::http_request req(cfg.base_url + "/chat/completions");
     req.set_method(net::http_method::post);
     req.set_bearer(cfg.api_key);
