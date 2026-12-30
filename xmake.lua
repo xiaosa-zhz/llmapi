@@ -1,5 +1,5 @@
 add_rules("mode.debug", "mode.release", "mode.releasedbg")
-add_requires("libcurl >=7.84.0", "simdjson")
+add_requires("libcurl >=7.84.0", "simdjson >=5.2.0")
 set_languages("c++23")
 set_encodings("utf-8")
 

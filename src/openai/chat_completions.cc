@@ -1,8 +1,9 @@
 #include "llmapi/openai/chat_completions.hh"
+#include "curl.hh"
 
 #include <simdjson.h>
 
-#include "curl.hh"
+#include <format>
 
 namespace llmapi::openai {
 
@@ -19,37 +20,72 @@ std::string_view to_string(role r) noexcept {
     return "unknown";
 }
 
+role from_string(std::string_view s) noexcept {
+    if (s == "user") return role::user;
+    if (s == "assistant") return role::assistant;
+    if (s == "tool") return role::tool;
+    if (s == "system") return role::system;
+    if (s == "developer") return role::developer;
+    return role::unknown;
 }
 
-void completions::send_prompts(std::vector<prompt> prompts, std::span<char> response) {
-    if (prompts.empty()) return;
+}
+
+std::string_view completions::send_new_prompt(prompt prompt) {
     net::http_request req(cfg.base_url + "/chat/completions");
     req.set_method(net::http_method::post);
     req.set_bearer(cfg.api_key);
     req.append_header("Content-Type: application/json");
-    simdjson::builder::string_builder builder;
-    builder.start_object();
-    builder.append_key_value<"model">(cfg.model);
-    builder.append_comma();
-    builder.escape_and_append_with_quotes<"messages">();
-    builder.append_colon();
-    builder.start_array();
-    auto it = prompts.begin();
-    const auto st = prompts.end();
-    while (true) {
+    {
+        simdjson::builder::string_builder builder;
         builder.start_object();
-        builder.append_key_value<"role">(to_string(it->role));
+        builder.append_key_value<"model">(cfg.model);
         builder.append_comma();
-        builder.append_key_value<"content">(it->content);
+        builder.escape_and_append_with_quotes<"messages">();
+        builder.append_colon();
+        builder.start_array();
+        for (const auto& [role, content] : history) {
+            builder.start_object();
+            builder.append_key_value<"role">(to_string(role));
+            builder.append_comma();
+            builder.append_key_value<"content">(content);
+            builder.end_object();
+            builder.append_comma();
+        }
+        builder.start_object();
+        builder.append_key_value<"role">(to_string(prompt.role));
+        builder.append_comma();
+        builder.append_key_value<"content">(prompt.content);
         builder.end_object();
-        ++it;
-        if (it == st) break;
-        builder.append_comma();
+        builder.end_array();
+        builder.end_object();
+        req.set_payload(std::move(builder));
     }
-    builder.end_array();
-    builder.end_object();
-    req.set_payload(std::move(builder));
-    req.perform(response);
+    auto [code, data] = req.perform();
+    if (code != net::http_status::ok) {
+        throw std::runtime_error(
+            std::format("Request failed with code {}", std::to_underlying(code))
+        );
+    }
+    const auto cap = net::curl_thread_local_buffer_size();
+    simdjson::ondemand::parser parser;
+    simdjson::ondemand::document doc = parser.iterate(data, cap).value();
+    simdjson::ondemand::object msg = doc
+        .find_field("choices")
+        .get_array()
+        .at(0)
+        .get_object()
+        .find_field("message")
+        .get_object()
+        .value();
+
+    openai::prompt response;
+    std::string_view role = msg["role"].get_string().value();
+    response.content = msg["content"].get_string().value();
+    response.role = from_string(role);
+    history.push_back(std::move(prompt));
+    history.push_back(std::move(response));
+    return history.back().content;
 }
 
 } // namespace llmapi::openai

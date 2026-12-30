@@ -11,8 +11,10 @@ namespace llmapi::net {
 namespace {
 
 thread_local std::array<char, CURL_ERROR_SIZE> curl_error_buffer = {};
+thread_local std::array<char, CURL_MAX_WRITE_SIZE> curl_write_buffer = {};
+thread_local std::size_t curl_write_size = 0;
 
-::curl_slist* to_curl_slist(void* headers) noexcept { 
+::curl_slist* to_curl_slist(void* headers) noexcept {
     return static_cast<::curl_slist*>(headers);
 }
 
@@ -46,12 +48,12 @@ void set_curl_method(::CURL* ctx, http_method method) {
     last_method = method;
 }
 
-std::size_t write_callback(char* ptr, std::size_t, std::size_t nmemb, void* userdata) noexcept {
-    std::span<char>& buffer = *static_cast<std::span<char>*>(userdata);
-    std::size_t to_copy = std::min(buffer.size(), nmemb);
-    std::memcpy(buffer.data(), ptr, to_copy);
-    buffer = buffer.subspan(0, to_copy);
-    return to_copy;
+std::size_t write_callback(char* ptr, std::size_t, std::size_t nmemb, void*) noexcept {
+    std::span<char> buffer = curl_write_buffer;
+    curl_write_size = std::min(buffer.size(), nmemb);
+    std::memcpy(buffer.data(), ptr, curl_write_size);
+    buffer = buffer.subspan(0, curl_write_size);
+    return curl_write_size;
 }
 
 auto add_headers(::CURL* ctx, std::span<http_header> headers)
@@ -125,14 +127,13 @@ curl_context::~curl_context() {
 
 } // namespace llmapi::net::details
 
-http_result http_request::perform(std::span<char> result) {
+http_result http_request::perform() {
     ::CURL* ctx = details::curl_context::handle();
     set_curl_method(ctx, method);
     LLMAPI_CURL_TRY(curl_easy_setopt(ctx, CURLOPT_ERRORBUFFER, curl_error_buffer.data()));
     LLMAPI_CURL_TRY(curl_easy_setopt(ctx, CURLOPT_URL, url.c_str()));
     auto _ = add_headers(ctx, headers);
     LLMAPI_CURL_TRY(curl_easy_setopt(ctx, CURLOPT_WRITEFUNCTION, write_callback));
-    LLMAPI_CURL_TRY(curl_easy_setopt(ctx, CURLOPT_WRITEDATA, &result));
     if (!payload.empty() && method == http_method::post) {
         LLMAPI_CURL_TRY(curl_easy_setopt(ctx, CURLOPT_POSTFIELDS, payload.c_str()));
     }
@@ -146,7 +147,12 @@ http_result http_request::perform(std::span<char> result) {
     LLMAPI_CURL_TRY(::curl_easy_perform(ctx));
     long code;
     LLMAPI_CURL_TRY(curl_easy_getinfo(ctx, CURLINFO_RESPONSE_CODE, &code));
-    return { static_cast<http_status>(code), std::string_view(result) };
+    return {
+        static_cast<http_status>(code),
+        std::string_view(curl_write_buffer.data(), curl_write_size)
+    };
 }
+
+std::size_t curl_thread_local_buffer_size() noexcept { return CURL_MAX_WRITE_SIZE; }
 
 } // namespace llmapi::net

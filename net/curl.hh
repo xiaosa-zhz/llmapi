@@ -13,6 +13,7 @@
 namespace llmapi::net {
 
 const std::error_category& curl_category() noexcept;
+std::size_t curl_thread_local_buffer_size() noexcept;
 
 enum class http_method {
     unknown, get, post, del,
@@ -132,7 +133,7 @@ public:
         return *this;
     }
 
-    http_result perform(std::span<char> result);
+    http_result perform();
 
 private:
     std::string url;

@@ -1,17 +1,31 @@
 #include "llmapi/openai/chat_completions.hh"
 
+#include <cstdio>
+#include <iostream>
 #include <print>
 
-int main() {
+int main(int argc, const char** argv) {
+    if (argc < 3) {
+        std::println(stderr, "Usage: {} <base_url> <api_key>", argv[0]);
+        return 1;
+    }
     llmapi::openai::completions completions({
-        .base_url = "https://someapi.com/v1",
-        .api_key = "sk-*****************",
+        .base_url = argv[1],
+        .api_key = argv[2],
         .model = "deepseek/deepseek-v4.1-flash"
     });
-    std::vector<llmapi::openai::prompt> prompts;
-    prompts.push_back({ .role = llmapi::openai::role::developer, .content = "You are a helpful assistant." });
-    prompts.push_back({ .role = llmapi::openai::role::user, .content = "Hello, world!" });
-    std::string response(65536, '\0');
-    completions.send_prompts(std::move(prompts), response);
-    std::println("Response: {}", response);
+    completions.add_to_history({
+        .role = llmapi::openai::role::developer,
+        .content = "You are a helpful assistant."
+    });
+    std::print(std::cout, "Prompt: ");
+    std::string input;
+    while (std::getline(std::cin, input)) {
+        std::string_view res = completions.send_new_prompt({
+            .role = llmapi::openai::role::user,
+            .content = input
+        });
+        std::println(std::cout, "Response: {}", res);
+        std::print(std::cout, "Prompt: ");
+    }
 }

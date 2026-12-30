@@ -11,7 +11,12 @@
 namespace llmapi::openai {
 
 enum class role {
-    system, developer, user, assistant, tool
+    unknown,
+    system,
+    developer,
+    user,
+    assistant,
+    tool
 };
 
 struct prompt {
@@ -25,12 +30,22 @@ public:
     completions() = delete;
     completions(config cfg) : cfg(std::move(cfg)) {}
 
-    void set_streaming(bool value) noexcept { streaming = value; }
-    void send_prompts(std::vector<prompt> prompts, std::span<char> response);
+    std::string_view send_new_prompt(prompt prompt);
+
+    std::span<prompt> get_history() noexcept { return history; }
+
+    void add_to_history(prompt prompt) {
+        history.push_back(std::move(prompt));
+    }
+
+    void rollback_to(std::size_t index) {
+        if (index >= history.size()) return;
+        history.resize(index);
+    }
 
 private:
     config cfg;
-    bool streaming = false;
+    std::vector<prompt> history;
 };
 
 } // namespace llmapi::openai
