@@ -9,17 +9,6 @@ namespace llmapi::openai {
 
 namespace {
 
-std::string_view to_string(role r) noexcept {
-    switch (r) {
-        case role::system: return "system";
-        case role::developer: return "developer";
-        case role::user: return "user";
-        case role::assistant: return "assistant";
-        case role::tool: return "tool";
-    }
-    return "unknown";
-}
-
 role from_string(std::string_view s) noexcept {
     if (s == "user") return role::user;
     if (s == "assistant") return role::assistant;
@@ -29,6 +18,17 @@ role from_string(std::string_view s) noexcept {
     return role::unknown;
 }
 
+}
+
+std::string_view to_string(role r) noexcept {
+    switch (r) {
+        case role::system: return "system";
+        case role::developer: return "developer";
+        case role::user: return "user";
+        case role::assistant: return "assistant";
+        case role::tool: return "tool";
+        default: return "unknown";
+    }
 }
 
 std::string_view completions::send_new_prompt(prompt prompt) {
@@ -44,11 +44,15 @@ std::string_view completions::send_new_prompt(prompt prompt) {
         builder.escape_and_append_with_quotes<"messages">();
         builder.append_colon();
         builder.start_array();
-        for (const auto& [role, content] : history) {
+        for (const auto& [role, content, reasoning_content] : history) {
             builder.start_object();
             builder.append_key_value<"role">(to_string(role));
             builder.append_comma();
             builder.append_key_value<"content">(content);
+            if (!reasoning_content.empty()) {
+                builder.append_comma();
+                builder.append_key_value<"reasoning_content">(reasoning_content);
+            }
             builder.end_object();
             builder.append_comma();
         }
@@ -82,6 +86,10 @@ std::string_view completions::send_new_prompt(prompt prompt) {
     openai::prompt response;
     std::string_view role = msg["role"].get_string().value();
     response.content = msg["content"].get_string().value();
+    auto reasoning_field = msg["reasoning_content"].get_string();
+    if (reasoning_field.error() == simdjson::error_code::SUCCESS) {
+        response.reasoning_content = reasoning_field.value_unsafe();
+    }
     response.role = from_string(role);
     history.push_back(std::move(prompt));
     history.push_back(std::move(response));

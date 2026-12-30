@@ -19,9 +19,12 @@ enum class role {
     tool
 };
 
+std::string_view to_string(role r) noexcept;
+
 struct prompt {
     openai::role role = openai::role::user;
     std::string content;
+    std::string reasoning_content;
 };
 
 class completions
