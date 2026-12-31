@@ -40,13 +40,23 @@ public:
         };
 
         try_write_awaiter yield_value(std::string_view data) noexcept {
-            if (buffer.size() >= data.size()) {
-                std::memcpy(buffer.data(), data.data(), data.size());
-                buffer = buffer.subspan(data.size());
-                write_count += data.size();
+            const auto bsz = buffer.size();
+            const auto dsz = data.size();
+            if (bsz >= dsz) {
+                std::memcpy(buffer.data(), data.data(), dsz);
+                buffer = buffer.subspan(dsz);
+                write_count += dsz;
                 return { true };
             }
-            backlog = data;
+            // try partial write
+            if (bsz > 0) {
+                std::memcpy(buffer.data(), data.data(), bsz);
+                buffer = {};
+                write_count += bsz;
+                backlog = data.substr(bsz);
+            } else {
+                backlog = data;
+            }
             return { false };
         }
 
@@ -63,24 +73,31 @@ public:
         if (handle) handle.destroy();
     }
 
-    std::size_t operator()(std::span<char> data) {
-        if (handle.done()) {
+    std::size_t operator()(std::span<char> buffer) {
+        if (handle.done() || buffer.empty()) {
             return 0;
         }
         promise_type& promise = handle.promise();
         if (!promise.backlog.empty()) {
-            if (data.size() < promise.backlog.size()) {
-                return 0;
+            const auto bsz = buffer.size();
+            const auto dsz = promise.backlog.size();
+            if (bsz >= dsz) {
+                std::memcpy(buffer.data(), promise.backlog.data(), dsz);
+                buffer = buffer.subspan(dsz);
+                promise.write_count += dsz;
+                promise.backlog = {};
+            } else {
+                std::memcpy(buffer.data(), promise.backlog.data(), bsz);
+                promise.backlog = promise.backlog.substr(bsz);
+                return bsz;
             }
-            std::memcpy(data.data(), promise.backlog.data(), promise.backlog.size());
-            data = data.subspan(promise.backlog.size());
-            promise.write_count += promise.backlog.size();
-            promise.backlog = {};
         }
-        promise.buffer = data;
+        promise.buffer = buffer;
         handle.resume();
         return std::exchange(promise.write_count, 0);
     }
+
+    std::size_t write(std::span<char> data) { return (*this)(data); }
 
 private:
     friend promise_type;
