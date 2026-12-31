@@ -32,39 +32,38 @@ std::string_view to_string(role r) noexcept {
 }
 
 std::string_view completions::send_new_prompt(prompt prompt) {
-    net::http_request req(cfg.base_url + "/chat/completions");
+    history.push_back(std::move(prompt));
+    net::http_request req(cfg.base_url);
     req.set_method(net::http_method::post);
     req.set_bearer(cfg.api_key);
     req.append_header("Content-Type: application/json");
-    {
-        simdjson::builder::string_builder builder;
+    simdjson::builder::string_builder builder;
+    builder.start_object();
+    builder.append_key_value<"model">(cfg.model);
+    builder.append_comma();
+    builder.escape_and_append_with_quotes<"messages">();
+    builder.append_colon();
+    builder.start_array();
+    for (const auto& [role, content, reasoning_content] : history) {
         builder.start_object();
-        builder.append_key_value<"model">(cfg.model);
+        builder.append_key_value<"role">(to_string(role));
         builder.append_comma();
-        builder.escape_and_append_with_quotes<"messages">();
-        builder.append_colon();
-        builder.start_array();
-        for (const auto& [role, content, reasoning_content] : history) {
-            builder.start_object();
-            builder.append_key_value<"role">(to_string(role));
+        builder.append_key_value<"content">(content);
+        if (!reasoning_content.empty()) {
             builder.append_comma();
-            builder.append_key_value<"content">(content);
-            if (!reasoning_content.empty()) {
-                builder.append_comma();
-                builder.append_key_value<"reasoning_content">(reasoning_content);
-            }
-            builder.end_object();
-            builder.append_comma();
+            builder.append_key_value<"reasoning_content">(reasoning_content);
         }
-        builder.start_object();
-        builder.append_key_value<"role">(to_string(prompt.role));
+        builder.end_object();
         builder.append_comma();
-        builder.append_key_value<"content">(prompt.content);
-        builder.end_object();
-        builder.end_array();
-        builder.end_object();
-        req.set_payload(std::move(builder));
     }
+    builder.start_object();
+    builder.append_key_value<"role">(to_string(history.back().role));
+    builder.append_comma();
+    builder.append_key_value<"content">(history.back().content);
+    builder.end_object();
+    builder.end_array();
+    builder.end_object();
+    req.set_payload(builder.c_str().value());
     auto [code, data] = req.perform();
     if (code != net::http_status::ok) {
         throw std::runtime_error(
@@ -91,7 +90,6 @@ std::string_view completions::send_new_prompt(prompt prompt) {
         response.reasoning_content = reasoning_field.value_unsafe();
     }
     history.reserve(history.size() + 2);
-    history.push_back(std::move(prompt));
     history.push_back(std::move(response));
     return history.back().content;
 }

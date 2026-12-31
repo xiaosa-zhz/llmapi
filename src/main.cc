@@ -42,7 +42,7 @@ int main(int argc, const char** argv) {
             .role = llmapi::openai::role::user,
             .content = std::move(input),
         });
-        std::println(std::cout, "Response: {}", res);
+        std::println(std::cout, "< {}", res);
         std::print(std::cout, "> ");
     }
 }

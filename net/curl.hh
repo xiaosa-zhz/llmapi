@@ -10,6 +10,8 @@
 #include <system_error>
 #include <vector>
 
+#include "cstring.hh"
+
 namespace llmapi::net {
 
 const std::error_category& curl_category() noexcept;
@@ -53,7 +55,7 @@ enum class http_header_type {
 };
 
 struct http_header {
-    std::string value;
+    cstring_view value;
     http_header_type type = http_header_type::custom;
 };
 
@@ -61,7 +63,7 @@ class http_request
 {
 public:
     http_request() noexcept = default;
-    explicit http_request(std::string url) noexcept : url(std::move(url)) {}
+    explicit http_request(cstring_view url) noexcept : url(url) {}
     http_request(const http_request&) = delete;
     http_request& operator=(const http_request&) = delete;
     http_request(http_request&&) noexcept = default;
@@ -81,22 +83,18 @@ public:
         lhs.swap(rhs);
     }
 
-    template<typename T>
-        requires std::assignable_from<std::string&, T>
-    http_request& set_url(T&& url) noexcept(std::is_nothrow_assignable_v<std::string&, T>) {
-        this->url = std::forward<T>(url);
+    http_request& set_url(cstring_view url) noexcept {
+        this->url = url;
         return *this;
     }
 
-    template<typename T>
-        requires std::assignable_from<std::string&, T>
-    http_request& set_payload(T&& payload) noexcept(std::is_nothrow_assignable_v<std::string&, T>) {
-        this->payload = std::forward<T>(payload);
+    http_request& set_payload(cstring_view payload) noexcept {
+        this->payload = payload;
         return *this;
     }
 
     http_request& clear_payload() noexcept {
-        payload.clear();
+        payload = {};
         return *this;
     }
 
@@ -105,17 +103,17 @@ public:
         return *this;
     }
 
-    http_request& set_bearer(std::string token) {
-        bearer = std::move(token);
+    http_request& set_bearer(cstring_view token) {
+        bearer = token;
         return *this;
     }
 
-    http_request& append_header(http_header_type type, std::string value) {
-        return append_header({ std::move(value), type });
+    http_request& append_header(http_header_type type, cstring_view value) {
+        return append_header({ value, type });
     }
 
-    http_request& append_header(std::string raw_header) {
-        return append_header({ .value = std::move(raw_header) });
+    http_request& append_header(cstring_view raw_header) {
+        return append_header({ .value = raw_header });
     }
 
     http_request& append_header(http_header header) {
@@ -136,9 +134,9 @@ public:
     http_result perform();
 
 private:
-    std::string url;
-    std::string payload;
-    std::string bearer;
+    cstring_view url;
+    cstring_view payload;
+    cstring_view bearer;
     std::vector<http_header> headers;
     http_method method = http_method::unknown;
 };

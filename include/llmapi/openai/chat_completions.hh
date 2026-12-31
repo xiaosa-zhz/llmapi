@@ -31,15 +31,15 @@ class completions
 {
 public:
     completions() = delete;
-    completions(config cfg) : cfg(std::move(cfg)) {}
+    completions(config cfg) : cfg(std::move(cfg)) {
+        this->cfg.base_url.append("/chat/completions");
+        history.reserve(16);
+    }
 
     std::string_view send_new_prompt(prompt prompt);
-
+    void save_reasoning_content(bool save) noexcept { is_save_reasoning_content = save; }
     std::span<prompt> get_history() noexcept { return history; }
-
-    void add_to_history(prompt prompt) {
-        history.push_back(std::move(prompt));
-    }
+    void add_to_history(prompt prompt) { history.push_back(std::move(prompt)); }
 
     void rollback_to(std::size_t index) {
         if (index >= history.size()) return;
@@ -49,6 +49,7 @@ public:
 private:
     config cfg;
     std::vector<prompt> history;
+    bool is_save_reasoning_content = false;
 };
 
 } // namespace llmapi::openai
