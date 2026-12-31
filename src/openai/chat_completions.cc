@@ -26,6 +26,14 @@ struct suspend_maybe {
     bool is_ready = false;
 };
 
+template<typename CharT>
+constexpr bool is_char_type =
+    std::is_same_v<CharT, char>
+    || std::is_same_v<CharT, wchar_t>
+    || std::is_same_v<CharT, char8_t>
+    || std::is_same_v<CharT, char16_t>
+    || std::is_same_v<CharT, char32_t>;
+
 template<typename T>
     requires std::is_trivially_copyable_v<T>
           && std::is_trivially_copy_assignable_v<T>
@@ -96,6 +104,14 @@ public:
             return yield_value(std::span<const T>(std::addressof(value), 1));
         }
 
+        template<typename S>
+            requires is_char_type<T>
+                  && std::is_convertible_v<S, std::basic_string_view<T>>
+        suspend_maybe yield_value(S&& s) noexcept {
+            std::basic_string_view<T> str = std::forward<S>(s);
+            return yield_value(std::span<const T>(str));
+        }
+
     private:
         friend buffer_fill;
         std::span<T> buffer;
@@ -138,27 +154,26 @@ private:
 };
 
 buffer_fill<char> write_payload(const config& cfg, std::span<const prompt> history) {
-    using namespace std::literals;
-    co_yield R"({"model":")"sv;
+    co_yield R"({"model":")";
     co_yield cfg.model;
-    co_yield R"(","messages":[)"sv;
+    co_yield R"(","messages":[)";
     const prompt* begin = history.data();
     const prompt* end = begin + history.size();
     while (begin != end) {
         const auto& [role, content, reasoning_content] = *begin++;
-        co_yield R"({"role":")"sv;
+        co_yield R"({"role":")";
         co_yield to_string(role);
-        co_yield R"(","content":")"sv;
+        co_yield R"(","content":")";
         co_yield content;
-        co_yield "\""sv;
+        co_yield "\"";
         if (!reasoning_content.empty()) {
-            co_yield R"(,"reasoning_content":")"sv;
+            co_yield R"(,"reasoning_content":")";
             co_yield reasoning_content;
-            co_yield "\""sv;
+            co_yield "\"";
         }
-        co_yield begin != end ? "},"sv : "}"sv;
+        co_yield begin != end ? "}," : "}";
     }
-    co_yield "]}"sv;
+    co_yield "]}";
 }
 
 }
