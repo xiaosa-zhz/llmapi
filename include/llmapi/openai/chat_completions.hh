@@ -38,7 +38,7 @@ public:
 
     std::string_view send_new_prompt(prompt prompt);
     void save_reasoning_content(bool save) noexcept { is_save_reasoning_content = save; }
-    std::span<prompt> get_history() noexcept { return history; }
+    std::span<const prompt> get_history() noexcept { return history; }
     void add_to_history(prompt prompt) { history.push_back(std::move(prompt)); }
 
     void rollback_to(std::size_t index) {

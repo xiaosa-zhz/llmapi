@@ -2,6 +2,7 @@
 #define LLM_API_DETAILS_NET_CURL_HH 1
 
 #include <concepts>
+#include <type_traits>
 #include <cstdint>
 #include <utility>
 #include <string>
@@ -66,14 +67,16 @@ public:
     explicit http_request(cstring_view url) noexcept : url(url) {}
     http_request(const http_request&) = delete;
     http_request& operator=(const http_request&) = delete;
-    http_request(http_request&&) noexcept = default;
-    http_request& operator=(http_request&&) noexcept = default;
+    http_request(http_request&&) = delete;
+    http_request& operator=(http_request&&) = delete;
     ~http_request() = default;
 
     void swap(http_request& other) noexcept {
         if (this != &other) {
             std::swap(url, other.url);
-            std::swap(payload, other.payload);
+            std::swap(bearer, other.bearer);
+            std::swap(payload_callback_userdata, other.payload_callback_userdata);
+            std::swap(payload_callback, other.payload_callback);
             std::swap(headers, other.headers);
             std::swap(method, other.method);
         }
@@ -88,13 +91,14 @@ public:
         return *this;
     }
 
-    http_request& set_payload(cstring_view payload) noexcept {
-        this->payload = payload;
-        return *this;
-    }
-
-    http_request& clear_payload() noexcept {
-        payload = {};
+    template<typename F>
+        requires std::is_invocable_r_v<std::size_t, F&, std::span<char>>
+    http_request& set_payload_callback(F& func) noexcept {
+        this->payload_callback_userdata = std::addressof(func);
+        this->payload_callback = +[](char* ptr, std::size_t size, std::size_t nitems, void* userdata) -> std::size_t {
+            F* func = static_cast<F*>(userdata);
+            return (*func)({ ptr, size * nitems });
+        };
         return *this;
     }
 
@@ -121,11 +125,6 @@ public:
         return *this;
     }
 
-    http_request& clear_headers() noexcept {
-        headers.clear();
-        return *this;
-    }
-
     http_request& reset() noexcept {
         http_request().swap(*this);
         return *this;
@@ -135,9 +134,10 @@ public:
 
 private:
     cstring_view url;
-    cstring_view payload;
     cstring_view bearer;
     std::vector<http_header> headers;
+    void* payload_callback_userdata = nullptr;
+    std::size_t(*payload_callback)(char*, std::size_t, std::size_t, void*) = nullptr;
     http_method method = http_method::unknown;
 };
 

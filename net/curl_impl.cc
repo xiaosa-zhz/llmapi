@@ -136,8 +136,10 @@ http_result http_request::perform() {
     LLMAPI_CURL_TRY(curl_easy_setopt(ctx, CURLOPT_URL, url.c_str()));
     auto _ = add_headers(ctx, headers);
     LLMAPI_CURL_TRY(curl_easy_setopt(ctx, CURLOPT_WRITEFUNCTION, write_callback));
-    if (!payload.empty() && method == http_method::post) {
-        LLMAPI_CURL_TRY(curl_easy_setopt(ctx, CURLOPT_POSTFIELDS, payload.c_str()));
+    if (payload_callback != nullptr && method == http_method::post) {
+        LLMAPI_CURL_TRY(curl_easy_setopt(ctx, CURLOPT_READFUNCTION, payload_callback));
+        LLMAPI_CURL_TRY(curl_easy_setopt(ctx, CURLOPT_READDATA, payload_callback_userdata));
+        LLMAPI_CURL_TRY(curl_easy_setopt(ctx, CURLOPT_POSTFIELDS, nullptr));
     }
     if (!bearer.empty()) {
         LLMAPI_CURL_TRY(curl_easy_setopt(ctx, CURLOPT_HTTPAUTH, CURLAUTH_BEARER));
@@ -151,6 +153,7 @@ http_result http_request::perform() {
     LLMAPI_CURL_TRY(curl_easy_getinfo(ctx, CURLINFO_RESPONSE_CODE, &code));
     std::string_view data(curl_write_buffer.data(), curl_write_size);
     curl_write_size = 0;
+    reset();
     return { static_cast<http_status>(code), data };
 }
 
