@@ -90,27 +90,24 @@ private:
 };
 
 write_payload_task write_payload(const config& cfg, std::span<const prompt> history) {
-    co_yield "{\"model\":\"";
+    co_yield R"({"model":")";
     co_yield cfg.model;
-    co_yield "\",\"messages\":[";
+    co_yield R"(","messages":[)";
     const prompt* begin = history.data();
     const prompt* end = begin + history.size();
     while (begin != end) {
         const auto& [role, content, reasoning_content] = *begin++;
-        co_yield "{\"role\":\"";
+        co_yield R"({"role":")";
         co_yield to_string(role);
-        co_yield "\",\"content\":\"";
+        co_yield R"(","content":")";
         co_yield content;
         co_yield "\"";
         if (!reasoning_content.empty()) {
-            co_yield ",\"reasoning_content\":\"";
+            co_yield R"(,"reasoning_content":")";
             co_yield reasoning_content;
             co_yield "\"";
         }
-        co_yield "}";
-        if (begin != end) {
-            co_yield ",";
-        }
+        co_yield begin != end ? "}," : "}";
     }
     co_yield "]}";
 }
